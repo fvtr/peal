@@ -18,6 +18,8 @@ export class Ring {
     this.level = 1;
     this.L = new Float64Array(128);
     this.R = new Float64Array(128);
+    this.partL = new Float64Array(128);
+    this.partR = new Float64Array(128);
     this.dcL = this.dcR = 0;
     this.pL = this.pR = 0;
   }
@@ -58,6 +60,8 @@ export class Ring {
       awake: false,
       leaving: false,
       thud: 0,
+      level: 1,
+      aim: 1,
     };
     for (let k = 0; k < n; k++) {
       if (freq[k] > 0.45 * this.rate) continue; // above hearing; left out rather than folded back
@@ -66,15 +70,19 @@ export class Ring {
       v.cos[k] = r * Math.cos(a);
       v.sin[k] = r * Math.sin(a);
     }
-    if (old && old.n === n) {
-      v.re.set(old.re);
-      v.im.set(old.im);
-      v.awake = old.awake;
-    } // a new metal keeps ringing
-    else if (old?.awake) {
+    if (old?.awake) {
+      // a new metal keeps ringing. every tone is louder or softer in it, and a jump would click, so the two
+      // change places within 20 ms
+      if (old.n === n) {
+        v.re.set(old.re);
+        v.im.set(old.im);
+        v.awake = true;
+        v.level = old.aim = 0;
+      }
+      // other tones: the old ones die away by themselves
       old.leaving = true;
       this.voices.set((old.id = 'was ' + ++this.gone), old);
-    } // other tones: the old ones die away by themselves
+    }
     this.voices.set(id, v);
   }
 
@@ -108,6 +116,12 @@ export class Ring {
         continue;
       }
       if (blow.start < to) {
+        // the letter changed while the hammer was on its way: tones the blow doesn't know get nothing
+        if (blow.push.length < v.n) {
+          const push = new Float32Array(v.n);
+          push.set(blow.push);
+          blow.push = push;
+        }
         v.awake = true;
         (v.hits ||= []).push(blow);
         v.hush = 0;
@@ -124,7 +138,10 @@ export class Ring {
       const soft = v.held > 1e-3 || v.hush > 0 ? Math.exp(-(v.hush > 0 ? 18 : 11 * v.held) / this.rate) : 1;
       if (v.hush > 0) v.hush -= n;
       const { re, im, cos, sin, gain } = v,
-        hits = v.hits;
+        hits = v.hits,
+        moving = v.level < 1 || v.aim < 1,
+        outL = moving ? this.partL.fill(0) : L,
+        outR = moving ? this.partR.fill(0) : R;
       let loud = 0;
       for (let k = 0; k < v.n; k++) {
         let x = re[k],
@@ -146,8 +163,8 @@ export class Ring {
             const u = x * c - y * s;
             y = x * s + y * c + f;
             x = u;
-            L[i] += a * x - b * y;
-            R[i] += d * x - e * y;
+            outL[i] += a * x - b * y;
+            outR[i] += d * x - e * y;
           }
         } else {
           if (x * x + y * y < TINY * TINY) {
@@ -158,8 +175,8 @@ export class Ring {
             const u = x * c - y * s;
             y = x * s + y * c;
             x = u;
-            L[i] += a * x - b * y;
-            R[i] += d * x - e * y;
+            outL[i] += a * x - b * y;
+            outR[i] += d * x - e * y;
           }
         }
         re[k] = x;
@@ -173,12 +190,20 @@ export class Ring {
             for (let i = 0; i < n; i++) {
               const j = from + i - h.start;
               if (j >= 0 && j < h.shape.length) {
-                L[i] += h.shape[j] * h.thud;
-                R[i] += h.shape[j] * h.thud;
+                outL[i] += h.shape[j] * h.thud;
+                outR[i] += h.shape[j] * h.thud;
               }
             }
+      if (moving) {
+        const step = 1 / (0.02 * this.rate);
+        for (let i = 0; i < n; i++) {
+          v.level = v.aim ? Math.min(1, v.level + step) : Math.max(0, v.level - step);
+          L[i] += outL[i] * v.level;
+          R[i] += outR[i] * v.level;
+        }
+      }
       v.hits = null;
-      v.awake = loud > TINY * TINY * v.n || this.blows.some(b => b.id === id);
+      v.awake = v.level > 0 && (loud > TINY * TINY * v.n || this.blows.some(b => b.id === id));
     }
     this.now = to;
   }

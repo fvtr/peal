@@ -206,12 +206,12 @@ test('the WAV and the speaker get the same samples', () => {
 
 test('another size or another metal in the middle of a ring does not click', () => {
   // the sharpest bend in the wave, before and after the change; a click is a bend many times sharper than the sound itself
-  const voice = (freq, decay) => ({
+  const voice = (freq, decay, gain = 0.5) => ({
       type: 'voice',
       id: 0,
       freq,
       decay,
-      gain: new Float32Array(freq.length * 4).fill(0.5),
+      gain: new Float32Array(freq.length * 4).fill(gain),
     }),
     first = voice([300, 520, 900], [1.2, 2, 3]);
   const changes = {
@@ -222,6 +222,13 @@ test('another size or another metal in the middle of a ring does not click', () 
       { type: 'room', size: 0.42, wet: 0.19 },
     ],
     'a voice with fewer tones': [voice([250, 450], [1.2, 2])],
+    'as many tones, but softer ones': [voice([280, 500, 850], [2, 3, 4], 0.1)],
+    'as many tones, the other way round': [voice([280, 500, 850], [2, 3, 4], -0.5)],
+    'three metals in a row': [
+      voice([280, 500, 850], [2, 3, 4], 0.1),
+      voice([290, 510, 870], [2, 3, 4], -0.4),
+      voice([270, 480, 800], [2, 3, 4], 0.3),
+    ],
   };
   for (const [what, messages] of Object.entries(changes)) {
     const ring = new Ring(RATE),
@@ -246,5 +253,28 @@ test('another size or another metal in the middle of a ring does not click', () 
       usual = bend(cut - 6000, cut),
       here = bend(cut, cut + 12000);
     assert.ok(here < 2 * usual, `${what}: ${(here / usual).toFixed(1)} times the usual bend`);
+  }
+});
+
+test('a letter that changes while the hammer is on its way still sounds', () => {
+  const voice = freq => ({
+      type: 'voice',
+      id: 0,
+      freq,
+      decay: freq.map(() => 2),
+      gain: new Float32Array(freq.length * 4).fill(0.5),
+    }),
+    strike = at => ({ type: 'strike', id: 0, push: new Float32Array([0.5, 0.4]), tau: 0.0006, at });
+  for (const next of [[250], [250, 450], [250, 450, 800, 1200]]) {
+    const { ring } = play(0.2, [
+        { type: 'room', size: 0.42, wet: 0.19 },
+        voice([300, 520]),
+        strike(0),
+        strike(0.3),
+      ]),
+      { L, R } = play(0.5, [voice(next)], ring),
+      loudest = Math.max(...L.subarray(RATE * 0.12).map(Math.abs));
+    assert.ok(L.every(Number.isFinite) && R.every(Number.isFinite), `${next.length} tones: broken samples`);
+    assert.ok(loudest > 0.05, `${next.length} tones: silent, ${loudest}`);
   }
 });
