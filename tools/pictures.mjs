@@ -28,6 +28,12 @@ async function photo(out, [width, height, scale], hash, dark = false) {
     for (let i = 0; i < 400; i++) peep.step(1 / 60);
     peep.paint();
   }, out === 'card.jpg');
+  if (out === 'card.jpg')
+    await page.evaluate(() => {
+      const p = document.body.appendChild(document.createElement('p'));
+      p.textContent = 'type your name. ring it.';
+      p.style.cssText = 'position:fixed;right:52px;bottom:22px;margin:0;font:46px/1.2 PealWords;color:#17211d';
+    });
   await page.screenshot({ path: docs + out, type: 'jpeg', quality: 88 });
   await c.close();
   console.log(out);
