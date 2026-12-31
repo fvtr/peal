@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>peal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Type your name. It's cast in bronze. Ring it.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#a9b4ae">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a211f">
+<meta property="og:title" content="peal">
+<meta property="og:description" content="Type your name. It's cast in bronze. Ring it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fvtr.github.io/peal/">
+<meta property="og:image" content="https://fvtr.github.io/peal/docs/card.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The word peal in solid bronze letters, hanging on wires in front of a wall">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://fvtr.github.io/peal/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/block.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="js/main.js">
+<link rel="stylesheet" href="css/peal.css">
+</head>
+<body>
+<h1 class="unseen">peal: type your name, it's cast in bronze, ring it</h1>
+<canvas id="stage" tabindex="0" role="img" aria-label="The name, hanging in metal letters. Arrow keys ring one letter after another, space rings them all."></canvas>
+<div id="hammer" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><path d="M20 18 52 58" stroke="#6b4527" stroke-width="5" stroke-linecap="round"/><path d="M20.8 17.2 52.8 57.2" stroke="#a97a4c" stroke-width="1.4" stroke-linecap="round"/><g transform="rotate(-39 16 13)"><rect x="3" y="5" width="26" height="16" rx="4.5" fill="#2b2622"/><rect x="4.5" y="6.5" width="23" height="4" rx="2" fill="#6a5f55"/></g></svg></div>
+<main id="desk">
+  <div id="partials" role="group" aria-label="The tones of the last letter you hit" hidden></div>
+  <p id="hint">Hit a letter. Or type your name.</p>
+  <form id="order" autocomplete="off">
+    <label class="unseen" for="name">Your name</label>
+    <span id="fit"><input id="name" type="text" maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" enterkeyhint="go" placeholder="your name"><span id="ghost" aria-hidden="true"></span></span>
+    <p id="sentence">
+      <span class="pick"><select id="face" aria-label="Typeface"></select></span>
+      <span>of</span> <span class="pick"><select id="metal" aria-label="Material"></select></span><span>,</span>
+      <span class="pick"><select id="size" aria-label="Size"></select></span>
+    </p>
+  </form>
+  <div id="verbs">
+    <button id="ring" type="button">ring it</button>
+    <button id="slow" type="button" aria-pressed="false">slow<span class="more"> motion</span></button>
+    <button id="sand" type="button" aria-pressed="false">sand</button>
+    <button id="keep" type="button" aria-haspopup="dialog">keep it</button>
+    <button id="why" type="button" aria-haspopup="dialog">is it real?</button>
+  </div>
+  <p id="note" role="status"></p>
+</main>
+<dialog id="keeping" aria-labelledby="keeping-title">
+  <h2 id="keeping-title" tabindex="-1" autofocus>Keep it</h2>
+  <button type="button" id="link"><b>Copy the link</b><span>Opens with this name, metal and size.</span></button>
+  <button type="button" id="wav"><b>Save the sound</b><span>A WAV of the name being rung. Good as a ringtone.</span></button>
+  <button type="button" id="clip"><b>Save a video</b><span>Records the name while it rings, with sound.</span></button>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<dialog id="about" aria-labelledby="about-title">
+  <h2 id="about-title" tabindex="-1" autofocus>Is it real?</h2>
+  <div id="about-text"></div>
+  <form method="dialog"><button>Back to the bells</button></form>
+</dialog>
+<noscript>peal works out how your letters vibrate while you wait, so it needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
