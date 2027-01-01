@@ -100,4 +100,31 @@ describe('names', pages(4), () => {
     assert.deepEqual(errors, []);
     await close();
   });
+
+  test('another typeface before the first one has loaded: cast from the right one', async () => {
+    const shapes = page => page.evaluate(() => peep.bodies.map(b => [b.key, +b.p.area.toFixed(3)]));
+    const calm = await open(browser, server.url, { hash: 'ada/script' }),
+      right = await shapes(calm.page);
+    await calm.close();
+    const { page, errors, close } = await open(browser, server.url, {
+      hash: 'ada',
+      wait: false,
+      // no font arrives before something else was picked, and that one's font takes longer
+      before: `{
+        const real = document.fonts.load.bind(document.fonts), wait = ms => new Promise(ok => setTimeout(ok, ms));
+        document.fonts.load = async (font, text) => {
+          while (!globalThis.picked) await wait(20);
+          if (font.includes('Script')) await wait(800);
+          return real(font, text);
+        };
+      }`,
+    });
+    await page.waitForFunction(() => globalThis.peep);
+    await page.selectOption('#face', 'script');
+    await page.evaluate(() => (globalThis.picked = true));
+    await ready(page);
+    assert.deepEqual(await shapes(page), right);
+    assert.deepEqual(errors, []);
+    await close();
+  });
 });

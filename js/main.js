@@ -65,7 +65,9 @@ function crew() {
     w.onerror = e => {
       console.error('peal: worker', e.message);
       slot.busy = 0;
+      for (const k of castings.values()) if (k.worker === slot && !k.voices.size) k.failed = true;
       dispatch();
+      tune();
     };
     pool.push(slot);
   }
@@ -150,7 +152,9 @@ function finished(slot, m) {
   if (m.kind === 'failed') {
     console.error('peal:', m.key, m.error);
     slot.busy = 0;
+    k.failed = true;
     dispatch();
+    tune();
     return;
   }
   const v = k.voices.get(m.job) || [];
@@ -169,15 +173,19 @@ function finished(slot, m) {
 // ---- the name --------------------------------------------------------------------------------------------
 
 let words = [],
+  made = '', // the name and the face that the words are made of
   typed = 0;
 const stats = { opened: performance.now() };
 
 async function recast() {
-  const text = state.name;
+  const text = state.name,
+    face = state.face;
+  wish = 0;
   crew();
-  await loadFonts(text, state.face);
-  if (text !== state.name) return;
-  words = clusters(text, state.face);
+  await loadFonts(text, face);
+  if (text !== state.name || face !== state.face) return; // somebody was faster than the font
+  words = clusters(text, face);
+  made = text + '|' + face;
   waitingClusters = words.flatMap(w => w.clusters);
   stats.asked = performance.now();
   measure();
@@ -327,6 +335,7 @@ function tune() {
       b.pending = null;
       strike(b, ...p);
     }
+  if (wish && hung()) peal();
 }
 
 // ---- hitting ---------------------------------------------------------------------------------------------
@@ -444,9 +453,34 @@ export function score() {
   }
   return notes;
 }
+// Has everything been cast that the name needs? What the casters gave up on doesn't count.
+function hung() {
+  const t = tone();
+  return (
+    made === state.name + '|' + state.face &&
+    waitingClusters.every(c => {
+      const k = castings.get(c.key);
+      return k?.failed || k?.pieces?.every((_, i) => k.voices.get(t)?.[i]);
+    })
+  );
+}
+// Ringing before that is a wish, and it comes true when the last letter is done. Somebody who loses patience and
+// rings again hears what hangs there already.
+const patience = "Still casting. It rings as soon as it's done.";
+let wish = 0;
 function peal() {
   begin();
-  const notes = score();
+  const notes = score(),
+    now = performance.now();
+  if (!hung() && !(wish && now - wish > 1000 && notes.length)) {
+    if (!wish) {
+      wish = now;
+      setTimeout(() => wish === now && say(patience), 700);
+    }
+    return [];
+  }
+  wish = 0;
+  if ($('note').textContent === patience) remark();
   for (const { b, t, strength } of notes) {
     const s = sweetSpot(b);
     strike(b, s.x, s.y, [0, 0, 1], strength, t);
@@ -1064,6 +1098,7 @@ export function recording() {
 }
 $('wav').onclick = async () => {
   $('keeping').close();
+  if (!hung()) return say('Still casting. Try again in a moment.');
   if (!bodies.some(b => b.voice)) return say('Nothing is hanging there yet.');
   say('Ringing it into a file…');
   save(wav(await bounce(recording())), file('wav'));
@@ -1071,6 +1106,7 @@ $('wav').onclick = async () => {
 };
 $('clip').onclick = async () => {
   $('keeping').close();
+  if (!hung()) return say('Still casting. Try again in a moment.');
   if (!bodies.some(b => b.voice)) return say('Nothing is hanging there yet.');
   await sound.start();
   const { seconds } = recording();

@@ -32,6 +32,52 @@ describe('ringing', pages(3), () => {
     await close();
   });
 
+  // A busy computer: what the casters send arrives late.
+  const slowly = ms => `{
+    const real = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage');
+    Object.defineProperty(Worker.prototype, 'onmessage', {
+      set(f) { real.set.call(this, e => setTimeout(() => f(e), e.data.kind === 'warm' ? 0 : ${ms})); },
+    });
+  }`;
+  test('ringing before the name is cast: it rings once it hangs there', async () => {
+    const { page, errors, close } = await open(browser, server.url, {
+      hash: 'ada',
+      before: slowly(1800),
+      wait: false,
+    });
+    await page.waitForFunction(() => globalThis.peep?.words.length);
+    await page.click('#ring');
+    await page.click('#ring'); // a double click doesn't count as impatience
+    assert.equal(await page.evaluate(() => peep.bodies.filter(b => b.ring).length), 0);
+    await page.waitForFunction(() => /casting/i.test(document.getElementById('note').textContent));
+    await ready(page);
+    await page.waitForFunction(() => peep.bodies.every(b => b.ring), null, { timeout: 5000 });
+    assert.ok((await listen(page, 300)).peak > 0.02);
+    assert.equal(await page.textContent('#note'), '');
+    // a new name, and the button right after it: the new one rings, not the one that hung there
+    await page.waitForTimeout(900);
+    await page.evaluate(() => {
+      for (const b of peep.bodies) b.ring = null;
+    });
+    await page.fill('#name', 'moth');
+    await page.click('#ring');
+    assert.equal(await page.evaluate(() => peep.bodies.filter(b => b.ring).length), 0);
+    await ready(page);
+    await page.waitForFunction(() => peep.bodies.every(b => b.ring), null, { timeout: 5000 });
+    assert.deepEqual(errors, []);
+    await close();
+  });
+  test('ringing, and then typing another name: nothing rings by itself', async () => {
+    const { page, close } = await open(browser, server.url, { hash: 'ada', before: slowly(900) });
+    await page.fill('#name', 'mo');
+    await page.click('#ring');
+    await page.fill('#name', 'mona');
+    await ready(page);
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => peep.bodies.filter(b => b.ring).length), 0);
+    await close();
+  });
+
   test('fifty hits in a second', async () => {
     const { page, errors, close } = await open(browser, server.url, { hash: 'mina' });
     const at = await Promise.all([0, 1, 2, 3].map(i => spot(page, i)));
@@ -171,20 +217,23 @@ describe('ringing', pages(3), () => {
     const { page, errors, close } = await open(browser, server.url, { hash: 'i/wood' });
     await page.click('#keep');
     const got = page.waitForEvent('download', { timeout: 30000 }).catch(() => null);
-    await page.click('#clip');
-    // a slow computer: the picture may get slower while it records, but it must not change its size
-    await page.waitForFunction(() =>
-      /Recording|can't record/.test(document.getElementById('note').textContent),
-    );
-    const steps = await page.evaluate(() => {
-      const seen = new Set([peep.quality]);
-      for (let i = 0; i < 100; i++) {
-        peep.pace(45);
-        seen.add(peep.quality);
-      }
-      return [...seen];
+    // a slow computer: the picture may get slower while it records, but it must not change its size.
+    // Measured from inside the page, or the recording is over before a busy computer gets to ask.
+    await page.evaluate(() => {
+      const note = document.getElementById('note');
+      new MutationObserver((_, watch) => {
+        if (!/Recording/.test(note.textContent)) return;
+        watch.disconnect();
+        globalThis.sizes = new Set([peep.quality]);
+        for (let i = 0; i < 100; i++) {
+          peep.pace(45);
+          globalThis.sizes.add(peep.quality);
+        }
+      }).observe(note, { childList: true, characterData: true, subtree: true });
     });
-    assert.equal(steps.length, 1, `drawn at ${steps}`);
+    await page.click('#clip');
+    const steps = await page.waitForFunction(() => globalThis.sizes && [...globalThis.sizes]);
+    assert.equal((await steps.jsonValue()).length, 1, `drawn at ${await steps.jsonValue()}`);
     const file = await Promise.race([
       got,
       page
