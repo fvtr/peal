@@ -78,6 +78,40 @@ describe('ringing', pages(3), () => {
     await close();
   });
 
+  test('the arrow keys start at the end they come from, and say the letter', async () => {
+    const { page, errors, close } = await open(browser, server.url, { hash: 'abca' });
+    const press = async key => {
+      await page.evaluate(() => {
+        for (const b of peep.bodies) b.ring = null;
+      });
+      await page.focus('#stage');
+      await page.keyboard.press(key);
+      await page.waitForFunction(() => peep.bodies.some(b => b.ring));
+      return page.evaluate(() => peep.bodies.filter(b => b.ring).map(b => b.slot));
+    };
+    const says = letter =>
+      page.waitForFunction(l => document.getElementById('struck')?.textContent === l, letter, { timeout: 2000 });
+    assert.deepEqual(await press('ArrowLeft'), [3]);
+    await says('a');
+    assert.deepEqual(await press('ArrowLeft'), [2]);
+    await says('c');
+    assert.deepEqual(await press('ArrowRight'), [3]);
+    assert.deepEqual(await press('ArrowRight'), [0]); // and around
+    await says('a');
+    // a new name starts from its own ends
+    for (const [key, slot, letter] of [
+      ['ArrowLeft', 2, 'h'],
+      ['ArrowRight', 0, 'm'],
+    ]) {
+      await page.fill('#name', letter === 'h' ? 'moh' : 'mot');
+      await ready(page);
+      assert.deepEqual(await press(key), [slot]);
+      await says(letter);
+    }
+    assert.deepEqual(errors, []);
+    await close();
+  });
+
   test('fifty hits in a second', async () => {
     const { page, errors, close } = await open(browser, server.url, { hash: 'mina' });
     const at = await Promise.all([0, 1, 2, 3].map(i => spot(page, i)));

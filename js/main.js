@@ -174,7 +174,8 @@ function finished(slot, m) {
 
 let words = [],
   made = '', // the name and the face that the words are made of
-  typed = 0;
+  typed = 0,
+  chosen = -1; // the letter the arrow keys rang last, -1 before the first
 const stats = { opened: performance.now() };
 
 async function recast() {
@@ -185,6 +186,7 @@ async function recast() {
   await loadFonts(text, face);
   if (text !== state.name || face !== state.face) return; // somebody was faster than the font
   words = clusters(text, face);
+  if (made !== text + '|' + face) chosen = -1;
   made = text + '|' + face;
   waitingClusters = words.flatMap(w => w.clusters);
   stats.asked = performance.now();
@@ -1131,7 +1133,12 @@ $('clip').onclick = async () => {
 async function explain() {
   if (!$('about-text').firstChild) $('about-text').innerHTML = (await import('./about.js')).text;
 }
-let chosen = -1;
+// for people who can't see which letter swings. only for the keys, so dragging stays quiet
+function readOut(letter) {
+  const line = $('struck');
+  line.textContent = ''; // the same letter twice is read twice
+  setTimeout(() => (line.textContent = letter), 50);
+}
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
   const field = e.target.closest?.('input, select, button');
@@ -1150,11 +1157,13 @@ addEventListener('keydown', e => {
   }
   if (e.target === stage && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && bodies.length) {
     const row = [...bodies].sort((a, b) => a.slot - b.slot || b.p.area - a.p.area);
-    chosen = (chosen + (e.key === 'ArrowRight' ? 1 : -1) + row.length) % row.length;
+    if (e.key === 'ArrowRight') chosen = (chosen + 1) % row.length;
+    else chosen = (chosen > 0 ? Math.min(chosen, row.length) : row.length) - 1;
     const b = row[chosen];
     if (b.voice) {
       const s = sweetSpot(b);
       strike(b, s.x, s.y, [0, 0, 1], 0.5);
+      readOut(castings.get(b.key).c.text);
     }
     e.preventDefault();
     return;
